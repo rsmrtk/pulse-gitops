@@ -1,0 +1,13 @@
+# Needs the EBS CSI driver (EKS add-on). Not the default class: only Kafka asks for it by name.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+  tagSpecification_1: "Project=pulse"
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true

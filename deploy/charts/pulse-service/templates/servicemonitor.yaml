@@ -1,0 +1,17 @@
+{{- if .Values.metrics.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "ps.name" . }}
+  labels: {{- include "ps.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "ps.selector" . | nindent 6 }}
+      # Only the main Service: the stable and canary Services select the same pods.
+      pulse.dev/role: api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.metrics.interval }}
+{{- end }}

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: pulse-karpenter
+description: Karpenter NodePool and EC2NodeClass for the Pulse cluster (x86, Free-plan instance types)
+version: 0.1.0

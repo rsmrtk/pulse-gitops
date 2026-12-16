@@ -1,0 +1,64 @@
+{{- /* Argo CD fills {{name}} and {{tag}}; Helm must not touch them, hence the raw strings. */ -}}
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: pulse-services
+  namespace: {{ .Values.argocdNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  labels:
+    app.kubernetes.io/part-of: pulse
+spec:
+  generators:
+    - list:
+        elements:
+          {{- range .Values.services }}
+          - {name: {{ .name }}, tag: {{ .tag | quote }}}
+          {{- end }}
+  template:
+    metadata:
+      name: 'svc-{{ "{{name}}" }}'
+      labels:
+        app.kubernetes.io/part-of: pulse
+    spec:
+      project: {{ .Values.project }}
+      sources:
+        - repoURL: {{ .Values.repoURL }}
+          targetRevision: {{ .Values.targetRevision }}
+          path: deploy/charts/pulse-service
+          helm:
+            releaseName: '{{ "{{name}}" }}'
+            valueFiles:
+              - '$values/deploy/values/services/{{ "{{name}}" }}.yaml'
+            parameters:
+              - {name: image.registry, value: {{ required "registry is required" .Values.registry | quote }}}
+              - {name: image.tag, value: '{{ "{{tag}}" }}'}
+              - {name: ingress.domain, value: {{ .Values.domain | quote }}}
+              - {name: ingress.certificateArn, value: {{ .Values.certificateArn | quote }}}
+              - {name: ingress.wafv2AclArn, value: {{ .Values.wafAclArn | quote }}}
+        - repoURL: {{ .Values.repoURL }}
+          targetRevision: {{ .Values.targetRevision }}
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: pulse
+      # Rollouts rewrites the VirtualService weights and the autoscaler owns the replica count.
+      ignoreDifferences:
+        - group: networking.istio.io
+          kind: VirtualService
+          jqPathExpressions: ['.spec.http[]?.route']
+        - group: networking.istio.io
+          kind: DestinationRule
+          jqPathExpressions: ['.spec.subsets[]?.labels']
+        - group: argoproj.io
+          kind: Rollout
+          jsonPointers: [/spec/replicas]
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true
+        retry:
+          limit: 5
+          backoff: {duration: 30s, factor: 2, maxDuration: 5m}

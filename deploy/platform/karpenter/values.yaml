@@ -1,0 +1,5 @@
+cluster: {name: pulse}
+karpenter:
+  nodeRole: ""            # node IAM role name, from Terraform
+  amiAlias: al2023@latest
+limits: {cpu: "12", memory: 48Gi}

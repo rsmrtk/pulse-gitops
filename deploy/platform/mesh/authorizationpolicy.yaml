@@ -1,0 +1,101 @@
+# Default deny for the pulse namespace, then explicit allows. An empty spec allows nothing.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: pulse
+spec: {}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: pulse
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [pulse]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-ingress-to-gateway
+  namespace: pulse
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/pulse/sa/istio-ingressgateway]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-ingress-to-statuspage
+  namespace: pulse
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: statuspage
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/pulse/sa/istio-ingressgateway]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-prometheus-scrape
+  namespace: pulse
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/observability/sa/kube-prometheus-stack-prometheus]
+      to:
+        - operation:
+            methods: [GET]
+            paths: [/metrics]
+---
+# The ALB reaches the ingress gateway without mTLS: the gateway pod accepts anything, routing is decided by Gateway and VirtualService.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-ingress-gateway-inbound
+  namespace: pulse
+spec:
+  selector:
+    matchLabels:
+      istio: ingressgateway
+  action: ALLOW
+  rules:
+    - {}
+---
+# /internal/* of the controlplane (key verification, SLO definitions) is for the services that need it; the others in the namespace are denied.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: controlplane-internal-only-for-callers
+  namespace: pulse
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: controlplane
+  action: DENY
+  rules:
+    - from:
+        - source:
+            notPrincipals:
+              - cluster.local/ns/pulse/sa/gateway
+              - cluster.local/ns/pulse/sa/sloengine
+              - cluster.local/ns/pulse/sa/statuspage
+      to:
+        - operation:
+            paths: ["/internal/*"]

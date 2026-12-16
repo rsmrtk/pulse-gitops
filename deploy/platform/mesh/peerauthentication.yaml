@@ -1,0 +1,31 @@
+# Mesh-wide STRICT: the root namespace policy applies to every injected workload.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: pulse
+spec:
+  mtls:
+    mode: STRICT
+---
+# Tenants' collectors and Grafana are outside the mesh and talk plain HTTP to Prometheus.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: prometheus-permissive
+  namespace: observability
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  mtls:
+    mode: PERMISSIVE

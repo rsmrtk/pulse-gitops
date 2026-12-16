@@ -1,0 +1,107 @@
+# Shared defaults. Per-service files live in deploy/values/services/<name>.yaml.
+# The ApplicationSet sets image.registry, image.tag and ingress.domain.
+
+service:
+  name: ""          # required: gateway, controlplane, sloengine, statuspage, meter, writer
+
+image:
+  registry: ""      # required, never hardcoded
+  repository: ""    # default: pulse/<service.name>
+  tag: ""           # required, never "latest"
+  pullPolicy: IfNotPresent
+
+port: 8080
+replicaCount: 2     # used only when autoscaling.type is none
+
+serviceAccount:
+  # IRSA: eks.amazonaws.com/role-arn. Leave empty when EKS Pod Identity is used.
+  annotations: {}
+
+# Plain env. Secret-backed env comes from the Secrets below (created by External Secrets).
+logLevel: info
+env: {}
+envFrom:
+  database: false   # secret pulse-database: DATABASE_URL
+  redis: false      # secret pulse-redis: REDIS_ADDR, REDIS_TLS, REDIS_PASSWORD
+  admin: false      # secret pulse-admin: ADMIN_TOKEN
+  auth: false       # optional secrets pulse-auth (Google and Apple settings, allowed emails) and pulse-session (SESSION_KEY)
+secretNames:
+  database: pulse-database
+  redis: pulse-redis
+  admin: pulse-admin
+  auth: pulse-auth
+  session: pulse-session
+
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 128Mi}
+
+probes:
+  startup: {failureThreshold: 30, periodSeconds: 2}
+  liveness: {periodSeconds: 10, timeoutSeconds: 2, failureThreshold: 3}
+  readiness: {periodSeconds: 5, timeoutSeconds: 2, failureThreshold: 3}
+
+podDisruptionBudget:
+  maxUnavailable: 1
+
+topology:
+  zoneWhenUnsatisfiable: ScheduleAnyway
+  hostWhenUnsatisfiable: ScheduleAnyway
+  antiAffinity: soft   # soft | hard
+
+autoscaling:
+  type: hpa            # hpa | keda | none
+  minReplicas: 2
+  maxReplicas: 4
+  cpuUtilization: 70
+  kedaTriggers: []     # extra KEDA triggers, passed through as is
+
+metrics:
+  scrape: true            # pod annotations: Istio merges the app's /metrics into its port 15020, which the istio-proxy PodMonitor reads
+  serviceMonitor: false   # a direct scrape of the pod gets 503 under strict mTLS: left off
+  interval: 30s
+
+# Canary through Istio traffic routing. A step list is plain Rollouts syntax.
+canary:
+  steps:
+    - setWeight: 10
+    - pause: {duration: 2m}
+    - setWeight: 50
+    - pause: {duration: 2m}
+  analysis:
+    prometheusAddress: http://kube-prometheus-stack-prometheus.observability.svc:9090
+    interval: 30s
+    failureLimit: 2
+    maxErrorRatio: "0.01"   # 5xx share of requests handled by the canary pods
+    maxP99Ms: "500"         # p99 latency in milliseconds
+    namespace: pulse
+
+istio:
+  timeout: 5s
+  retries:
+    attempts: 2
+    perTryTimeout: 2s
+    retryOn: connect-failure,refused-stream,unavailable
+  connectionPool:
+    tcp: {maxConnections: 100}
+    http: {http1MaxPendingRequests: 50, http2MaxRequests: 200, maxRequestsPerConnection: 100}
+  outlierDetection:
+    consecutive5xxErrors: 5
+    interval: 10s
+    baseEjectionTime: 30s
+    maxEjectionPercent: 50
+
+# ALB in front of the Istio ingress gateway (which runs in the pulse namespace).
+publicUrls:
+  enabled: false      # PUBLIC_URL and STATUS_URL for the service, derived from ingress.domain
+
+ingress:
+  enabled: false
+  redirectApex: false   # also route the bare domain and www to this host with a 301 (needs a certificate)
+  requireDomain: false  # true: the ingress waits until a domain exists (a host-based route)
+  hostPrefix: ""        # default: service name
+  domain: ""            # set by the ApplicationSet
+  gatewayService: istio-ingressgateway
+  groupName: pulse
+  certificateArn: ""    # ACM certificate
+  wafv2AclArn: ""       # WAFv2 web ACL (output waf_acl_arn of L1/edge)

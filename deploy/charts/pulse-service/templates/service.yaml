@@ -1,0 +1,18 @@
+{{- $name := include "ps.name" . }}
+{{- range $svc := list $name (printf "%s-stable" $name) (printf "%s-canary" $name) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  labels:
+    {{- include "ps.labels" $ | nindent 4 }}
+    pulse.dev/role: {{ ternary "api" "routing" (eq $svc $name) }}
+spec:
+  selector: {{- include "ps.selector" $ | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $.Values.port }}
+      targetPort: http
+      appProtocol: http
+{{- end }}

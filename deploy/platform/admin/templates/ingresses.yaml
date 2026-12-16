@@ -1,0 +1,45 @@
+{{- if and .Values.domain .Values.certificateArn .Values.wafAclArn }}
+{{- $v := .Values }}
+{{- $uis := list
+  (dict "name" "argocd" "ns" "argocd" "host" $v.hosts.argo "svc" "argocd-server" "port" 443 "proto" "HTTPS" "health" "/healthz" "codes" "200")
+  (dict "name" "grafana" "ns" "observability" "host" $v.hosts.grafana "svc" "kube-prometheus-stack-grafana" "port" 80 "proto" "HTTP" "health" "/api/health" "codes" "200")
+  (dict "name" "kibana" "ns" "elastic-system" "host" $v.hosts.kibana "svc" "pulse-kb-http" "port" 5601 "proto" "HTTPS" "health" "/login" "codes" "200-499") }}
+{{- range $uis }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .name }}-public
+  namespace: {{ .ns }}
+  labels:
+    app.kubernetes.io/part-of: pulse
+  annotations:
+    alb.ingress.kubernetes.io/group.name: {{ $v.groupName | quote }}
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: {{ $v.certificateArn | quote }}
+    alb.ingress.kubernetes.io/wafv2-acl-arn: {{ $v.wafAclArn | quote }}
+    alb.ingress.kubernetes.io/backend-protocol: {{ .proto }}
+    alb.ingress.kubernetes.io/healthcheck-protocol: {{ .proto }}
+    alb.ingress.kubernetes.io/healthcheck-path: {{ .health }}
+    alb.ingress.kubernetes.io/success-codes: {{ .codes | quote }}
+    {{- if $v.adminCidrs }}
+    alb.ingress.kubernetes.io/inbound-cidrs: {{ join "," $v.adminCidrs | quote }}
+    {{- end }}
+    alb.ingress.kubernetes.io/tags: Project=pulse
+spec:
+  ingressClassName: alb
+  rules:
+    - host: {{ .host }}.{{ $v.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .svc }}
+                port: {number: {{ .port }}}
+{{- end }}
+{{- end }}

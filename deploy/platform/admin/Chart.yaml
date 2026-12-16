@@ -1,0 +1,4 @@
+apiVersion: v2
+name: pulse-admin
+description: Public hosts for the operator UIs (Argo CD, Grafana, Kibana) on the shared ALB
+version: 0.1.0

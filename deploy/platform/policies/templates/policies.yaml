@@ -1,0 +1,130 @@
+{{- $reg := required "registry is required" .Values.registry }}
+{{- $ns := .Values.namespace }}
+{{- $allowed := join " | " (concat (list (printf "%s/*" $reg)) .Values.allowedExtraImages) }}
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pulse-restrict-image-registries
+  annotations:
+    policies.kyverno.io/description: Pods in the pulse namespace may only run images from the Pulse registry (and the Istio proxy).
+spec:
+  background: false
+  rules:
+    - name: registry
+      match:
+        any:
+          - resources: {kinds: [Pod], namespaces: [{{ $ns }}]}
+      validate:
+        failureAction: {{ .Values.failureAction }}
+        message: Images must come from {{ $reg }}.
+        pattern:
+          spec:
+            containers:
+              - image: {{ $allowed | quote }}
+            =(initContainers):
+              - image: {{ $allowed | quote }}
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pulse-disallow-latest-tag
+spec:
+  background: false
+  rules:
+    - name: explicit-tag
+      match:
+        any:
+          - resources: {kinds: [Pod], namespaces: [{{ $ns }}]}
+      validate:
+        failureAction: {{ .Values.failureAction }}
+        message: Images need an explicit tag, and the tag must not be latest.
+        pattern:
+          spec:
+            containers:
+              - image: "*:* & !*:latest"
+            =(initContainers):
+              - image: "*:* & !*:latest"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pulse-require-non-root
+spec:
+  background: false
+  rules:
+    - name: run-as-non-root
+      match:
+        any:
+          - resources: {kinds: [Pod], namespaces: [{{ $ns }}]}
+      validate:
+        failureAction: {{ .Values.failureAction }}
+        message: Containers must set runAsNonRoot to true, on the container or on the pod.
+        foreach:
+          - list: request.object.spec.containers
+            # The Istio proxy sets its own non-root user (1337) in the injected template.
+            preconditions:
+              all:
+                - key: "{{ "{{ element.name }}" }}"
+                  operator: NotEquals
+                  value: istio-proxy
+            deny:
+              conditions:
+                all:
+                  - key: "{{ "{{ element.securityContext.runAsNonRoot || request.object.spec.securityContext.runAsNonRoot || `false` }}" }}"
+                    operator: NotEquals
+                    value: true
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pulse-require-resource-limits
+spec:
+  background: false
+  rules:
+    - name: requests-and-limits
+      match:
+        any:
+          - resources: {kinds: [Pod], namespaces: [{{ $ns }}]}
+      validate:
+        failureAction: {{ .Values.failureAction }}
+        message: Every container needs cpu and memory requests and a memory limit.
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests:
+                    cpu: "?*"
+                    memory: "?*"
+                  limits:
+                    memory: "?*"
+{{- if .Values.cosign.enabled }}
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pulse-verify-image-signatures
+  annotations:
+    policies.kyverno.io/description: Keyless cosign verification. Audit only, so unsigned images are reported, not blocked.
+spec:
+  background: false
+  rules:
+    - name: cosign-keyless
+      match:
+        any:
+          - resources: {kinds: [Pod], namespaces: [{{ $ns }}]}
+      verifyImages:
+        - type: Cosign
+          failureAction: {{ .Values.cosign.failureAction }}
+          imageReferences:
+            - {{ printf "%s/pulse/*" $reg | quote }}
+          mutateDigest: false
+          verifyDigest: false
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: {{ .Values.cosign.issuer | quote }}
+                    subjectRegExp: {{ required "cosign.subject is required" .Values.cosign.subject | quote }}
+                    rekor:
+                      url: https://rekor.sigstore.dev
+{{- end }}

@@ -1,0 +1,78 @@
+# Everything environment-specific is injected by deploy/bootstrap/root.yaml. Nothing here is a real address or account.
+repoURL: https://git.example.invalid/pulse.git # placeholder, replaced through ${REPO_URL} in bootstrap/root.yaml
+targetRevision: main
+project: pulse
+argocdNamespace: argocd
+cluster:
+  name: pulse
+  region: eu-north-1
+  vpcId: ""
+  vpcCidr: ""
+registry: "" # ECR registry host, no repository path
+domain: "" # base domain for ingress hosts
+certificateArn: "" # ACM certificate for the ALB
+dnsZoneId: "" # Route 53 zone of the domain, for ExternalDNS
+wafAclArn: "" # WAFv2 web ACL ARN
+adminCidrs: [] # CIDRs allowed to reach argo./grafana./kibana.; empty = anyone (they still need a password)
+roleArns: # leave empty to use EKS Pod Identity instead of IRSA
+  loadBalancerController: ""
+  externalSecrets: ""
+karpenter:
+  nodeRole: "" # name of the node IAM role (pulse-*)
+  amiAlias: al2023@latest # shortcut: not pinned, pin to a dated alias before a long-lived environment
+secrets: # names in AWS Secrets Manager, not ARNs
+  database: ""
+  databaseHost: "" # RDS Proxy endpoint
+  redisAuth: ""
+  redisHost: "" # ElastiCache primary endpoint
+  adminToken: ""
+  auth: pulse-auth
+  sessionKey: pulse-session-key
+  grafanaAdmin: ""
+cosign:
+  enabled: false # see platform/policies/values.yaml
+  issuer: https://token.actions.githubusercontent.com
+  subject: "" # e.g. https://github.com/<owner>/<repo>/.github/workflows/*
+# Image tag per service. CI changes these lines after a signed image is pushed.
+services:
+  - {name: gateway, tag: src-amd64-540788fe1f4c}
+  - {name: controlplane, tag: src-amd64-540788fe1f4c}
+  - {name: sloengine, tag: src-amd64-540788fe1f4c}
+  - {name: statuspage, tag: src-amd64-540788fe1f4c}
+  - {name: meter, tag: src-amd64-540788fe1f4c}
+  - {name: writer, tag: src-amd64-540788fe1f4c}
+# Waves: lower first. Operators that install CRDs -40, then secrets, Istio and Prometheus (-35 to -25), policies and mesh CRs -20,
+# telemetry -10, Kafka and Elasticsearch 0, services 10.
+components:
+  - {name: aws-load-balancer-controller, wave: -40, repoURL: 'https://aws.github.io/eks-charts', chart: aws-load-balancer-controller, version: 3.7.1, namespace: kube-system, inline: "clusterName: {{ .Values.cluster.name }}\nregion: {{ .Values.cluster.region }}\nvpcId: {{ .Values.cluster.vpcId | quote }}\n{{- if .Values.roleArns.loadBalancerController }}\nserviceAccount:\n  annotations:\n    eks.amazonaws.com/role-arn: {{ .Values.roleArns.loadBalancerController | quote }}\n{{- end }}"}
+  - {name: metrics-server, wave: -40, repoURL: 'https://kubernetes-sigs.github.io/metrics-server/', chart: metrics-server, version: 3.14.0, namespace: kube-system}
+  - {name: istio-base, wave: -40, repoURL: gcr.io/istio-release/charts, chart: base, version: 1.30.9, namespace: istio-system, ignoreDifferences: [{group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration, jqPathExpressions: ['.webhooks[]?.failurePolicy']}]}
+  - {name: external-secrets, wave: -40, repoURL: 'https://charts.external-secrets.io', chart: external-secrets, version: 2.15.0, namespace: external-secrets, inline: "{{- if .Values.roleArns.externalSecrets }}\nserviceAccount:\n  annotations:\n    eks.amazonaws.com/role-arn: {{ .Values.roleArns.externalSecrets | quote }}\n{{- end }}"}
+  - {name: external-dns, wave: -35, repoURL: 'https://kubernetes-sigs.github.io/external-dns/', chart: external-dns, version: 1.24.0, namespace: external-dns, inline: "domainFilters:\n  - {{ .Values.domain | quote }}\nextraArgs:\n  - --zone-id-filter={{ .Values.dnsZoneId }}"}
+  # kyverno stays on 3.9.x: 1.20 dropped kyverno.io/v1 ClusterPolicy; move the policies to the new API before raising it
+  - {name: kyverno, wave: -40, repoURL: 'https://kyverno.github.io/kyverno', chart: kyverno, version: 3.9.2, namespace: kyverno}
+  - {name: strimzi-kafka-operator, wave: -40, repoURL: 'https://strimzi.io/charts/', chart: strimzi-kafka-operator, version: 1.3.1, namespace: kafka}
+  - {name: eck-operator, wave: -40, repoURL: 'https://helm.elastic.co', chart: eck-operator, version: 3.6.0, namespace: elastic-system}
+  - {name: argo-rollouts, wave: -40, repoURL: 'https://argoproj.github.io/argo-helm', chart: argo-rollouts, version: 2.43.12, namespace: argo-rollouts}
+  - {name: keda, wave: -40, repoURL: 'https://kedacore.github.io/charts', chart: keda, version: 2.21.1, namespace: keda}
+  - {name: kube-prometheus-stack, wave: -28, repoURL: 'https://prometheus-community.github.io/helm-charts', chart: kube-prometheus-stack, version: 96.2.0, namespace: observability}
+  - {name: istio-cni, wave: -35, repoURL: gcr.io/istio-release/charts, chart: cni, version: 1.30.9, namespace: kube-system}
+  - {name: istiod, wave: -30, repoURL: gcr.io/istio-release/charts, chart: istiod, version: 1.30.9, namespace: istio-system, ignoreDifferences: [{group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration, jqPathExpressions: ['.webhooks[]?.failurePolicy', '.webhooks[]?.clientConfig.caBundle']}]}
+  - {name: istio-gateway, wave: -25, repoURL: gcr.io/istio-release/charts, chart: gateway, version: 1.30.9, namespace: pulse}
+  - {name: tempo, wave: -10, repoURL: 'https://grafana.github.io/helm-charts', chart: tempo, version: 1.24.4, namespace: observability}
+  - {name: opentelemetry-collector, wave: -10, repoURL: 'https://open-telemetry.github.io/opentelemetry-helm-charts', chart: opentelemetry-collector, version: 0.184.3, namespace: observability}
+  - {name: opencost, wave: -10, repoURL: 'https://opencost.github.io/opencost-helm-chart', chart: opencost, version: 2.5.36, namespace: observability}
+# Folders under deploy/platform. helm: true means the folder is a small chart fed from the values above.
+platform:
+  - {name: platform-namespaces, path: namespaces, wave: -50, namespace: default}
+  - {name: platform-storage, path: storage, wave: -45, namespace: kube-system}
+  - {name: platform-mesh, path: mesh, wave: -20, namespace: istio-system}
+  - {name: platform-secrets, path: secrets, wave: -35, namespace: pulse, helm: true}
+  - {name: platform-admin, path: admin, wave: -10, namespace: argocd, helm: true}
+  - {name: platform-policies, path: policies, wave: -20, namespace: kyverno, helm: true}
+  - {name: platform-quota, path: quota, wave: -20, namespace: pulse}
+  - {name: platform-network, path: network, wave: -10, namespace: pulse, helm: true}
+  - {name: platform-dashboards, path: dashboards, wave: -10, namespace: observability}
+  - {name: platform-slo, path: slo, wave: -10, namespace: observability}
+  - {name: platform-kafka, path: kafka, wave: 0, namespace: kafka}
+  - {name: platform-elastic, path: elastic, wave: 0, namespace: elastic-system}

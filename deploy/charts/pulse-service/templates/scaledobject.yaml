@@ -1,0 +1,22 @@
+{{- if eq .Values.autoscaling.type "keda" }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "ps.name" . }}
+  labels: {{- include "ps.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    name: {{ include "ps.name" . }}
+  minReplicaCount: {{ .Values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicas }}
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ .Values.autoscaling.cpuUtilization | quote }}
+    {{- with .Values.autoscaling.kedaTriggers }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

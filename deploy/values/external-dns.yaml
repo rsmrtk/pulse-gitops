@@ -1,0 +1,15 @@
+# Writes a DNS record for every Ingress host in our zone, and removes it when the Ingress goes (the nightly teardown deletes the ingresses first).
+# The domain filter and zone id come from the Application (apps/values.yaml). AWS access is EKS Pod Identity, no annotation.
+provider:
+  name: aws
+sources:
+  - ingress
+policy: sync
+registry: txt
+txtOwnerId: pulse
+env:
+  - name: AWS_DEFAULT_REGION
+    value: eu-north-1
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 64Mi}

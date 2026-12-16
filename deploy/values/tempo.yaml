@@ -1,0 +1,8 @@
+fullnameOverride: tempo
+tempo:
+  memBallastSizeMbs: 0
+  reportingEnabled: false
+  retention: 6h
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}

@@ -1,0 +1,29 @@
+# Ingress gateway in the pulse namespace: the ALB targets its pod IPs (Ingress objects must sit next to their backend Service).
+name: istio-ingressgateway
+labels:
+  istio: ingressgateway
+  app: istio-ingressgateway
+service:
+  type: ClusterIP
+  ports:
+    - {name: status-port, port: 15021, protocol: TCP, targetPort: 15021}
+    - {name: http2, port: 80, protocol: TCP, targetPort: 80}
+autoscaling:
+  enabled: false
+replicaCount: 2
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {cpu: 500m, memory: 256Mi}   # chart default cpu limit is 2, above the namespace LimitRange max of 1
+podDisruptionBudget:
+  maxUnavailable: 1
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels: {istio: ingressgateway}
+
+# The pulse namespace enforces PodSecurity restricted, which needs a seccomp profile on the pod.
+securityContext:
+  seccompProfile:
+    type: RuntimeDefault

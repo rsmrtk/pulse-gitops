@@ -1,0 +1,18 @@
+fullnameOverride: opencost
+opencost:
+  exporter:
+    defaultClusterId: pulse
+    resources:
+      requests: {cpu: 20m, memory: 80Mi}
+      limits: {memory: 256Mi}
+  prometheus:
+    internal:
+      enabled: true
+      serviceName: kube-prometheus-stack-prometheus
+      namespaceName: observability
+      port: 9090
+  ui:
+    enabled: false
+  metrics:
+    serviceMonitor:
+      enabled: true

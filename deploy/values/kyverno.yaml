@@ -1,0 +1,16 @@
+# Single replica: the policies only guard the pulse namespace, so a restart is tolerable. Raise to 3 for real HA.
+admissionController:
+  replicas: 1
+  container:
+    resources:
+      requests: {cpu: 100m, memory: 192Mi}
+      limits: {memory: 384Mi}
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
+reportsController:
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 256Mi}

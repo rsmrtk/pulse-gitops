@@ -1,0 +1,52 @@
+# Root of the app-of-apps. Terraform (infra/modules/bootstrap) substitutes the dollar-brace tokens with templatestring and installs it with Argo CD.
+# The chart in deploy/apps renders every other Application from these values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pulse-root
+  namespace: argocd
+spec:
+  project: pulse
+  source:
+    repoURL: ${REPO_URL}
+    targetRevision: ${TARGET_REVISION}
+    path: deploy/apps
+    helm:
+      releaseName: pulse-apps
+      valuesObject:
+        repoURL: ${REPO_URL}
+        targetRevision: ${TARGET_REVISION}
+        registry: "${REGISTRY}"
+        domain: "${DOMAIN}"
+        certificateArn: "${CERTIFICATE_ARN}"
+        dnsZoneId: "${ZONE_ID}"
+        wafAclArn: "${WAF_ACL_ARN}"
+        cluster:
+          vpcId: "${VPC_ID}"
+          vpcCidr: "${VPC_CIDR}"
+        roleArns:
+          loadBalancerController: "${LBC_ROLE_ARN}"
+          externalSecrets: "${ESO_ROLE_ARN}"
+        karpenter:
+          nodeRole: "${KARPENTER_NODE_ROLE}"
+        secrets:
+          database: "${DB_SECRET_NAME}"
+          databaseHost: "${DB_HOST}"
+          redisAuth: "${REDIS_AUTH_SECRET_NAME}"
+          redisHost: "${REDIS_HOST}"
+          adminToken: "${ADMIN_TOKEN_SECRET_NAME}"
+          grafanaAdmin: "${GRAFANA_ADMIN_SECRET_NAME}"
+        cosign:
+          subject: '${COSIGN_SUBJECT}'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: {duration: 30s, factor: 2, maxDuration: 5m}

@@ -1,0 +1,9 @@
+domain: ""            # empty means no ingress is created
+certificateArn: ""
+wafAclArn: ""
+groupName: pulse      # same ALB group as the services: one load balancer for everything
+adminCidrs: []        # empty = open to the internet (each UI still asks for its own password); set your IP/32 to lock it down
+hosts:
+  argo: argo
+  grafana: grafana
+  kibana: kibana

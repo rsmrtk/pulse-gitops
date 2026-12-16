@@ -1,0 +1,15 @@
+service:
+  name: sloengine
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4318/v1/traces
+  PROMETHEUS_URL: http://kube-prometheus-stack-prometheus.observability.svc:9090
+  CONTROLPLANE_URL: http://controlplane.pulse.svc.cluster.local:8080
+  # keep in sync with windows in infra/live/prod/env.hcl: the engine does not evaluate, and does not alert, while the environment sleeps
+  SCHEDULE_TIMEZONE: Europe/Kyiv
+  SCHEDULE_WINDOWS: '[{"days":["MON","TUE","WED","THU","FRI"],"start":"07:30","end":"19:00"},{"days":["SAT","SUN"],"start":"06:30","end":"10:30"}]'
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {memory: 192Mi}
+# One evaluator: two would double every alert. Revisit when the engine shards rules.
+replicaCount: 1
+autoscaling: {type: none}

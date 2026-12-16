@@ -1,0 +1,39 @@
+{{- /* Without a domain two ingresses would compete for the same catch-all host, so the ones that need a host wait for it. */}}
+{{- if include "ps.ingress" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "ps.name" . }}
+  labels: {{- include "ps.labels" . | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/group.name: {{ .Values.ingress.groupName | quote }}
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    {{- if .Values.ingress.certificateArn }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: {{ .Values.ingress.certificateArn | quote }}
+    {{- else }}
+    {{- /* No certificate yet (no domain): plain HTTP. Do not send real data through it. */}}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    {{- end }}
+    alb.ingress.kubernetes.io/wafv2-acl-arn: {{ required "ingress.wafv2AclArn is required" .Values.ingress.wafv2AclArn | quote }}
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-port: "15021"
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz/ready
+    alb.ingress.kubernetes.io/tags: Project=pulse
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Values.ingress.gatewayService }}
+                port: {number: 80}
+      {{- if .Values.ingress.domain }}
+      host: {{ include "ps.host" . }}
+      {{- end }}
+{{- end }}

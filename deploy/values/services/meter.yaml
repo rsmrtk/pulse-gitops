@@ -1,0 +1,11 @@
+service:
+  name: meter
+env:
+  KAFKA_BROKERS: pulse-kafka-kafka-bootstrap.kafka.svc:9092
+  # placeholder unit price: replace with the real cost of ingesting one GiB (storage plus transfer) once the bill is known
+  INGEST_USD_PER_GB: "0.10"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4318/v1/traces
+  PROMETHEUS_URL: http://kube-prometheus-stack-prometheus.observability.svc:9090
+envFrom: {database: true}
+replicaCount: 1
+autoscaling: {type: none}

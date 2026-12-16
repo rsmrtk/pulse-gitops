@@ -1,0 +1,5 @@
+# The CNI plugin replaces the privileged istio-init container, so the pulse namespace can enforce Pod Security "restricted".
+# Chart settings are top-level keys here.
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 128Mi}

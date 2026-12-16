@@ -1,0 +1,24 @@
+autoscaleEnabled: false
+replicaCount: 1
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 512Mi}
+seccompProfile:
+  type: RuntimeDefault
+cni:
+  enabled: true
+global:
+  proxy:
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {cpu: 500m, memory: 256Mi}   # the chart default cpu limit is 2, above the LimitRange max of 1 in the pulse namespace
+  proxy_init:
+    resources:
+      requests: {cpu: 10m, memory: 10Mi}
+      limits: {cpu: 100m, memory: 50Mi}
+meshConfig:
+  enableAutoMtls: true
+  accessLogFile: ""
+  defaultConfig:
+    holdApplicationUntilProxyStarts: true
+    tracing: {}

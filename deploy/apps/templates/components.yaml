@@ -1,0 +1,49 @@
+{{- range .Values.components }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Values.argocdNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+  labels:
+    app.kubernetes.io/part-of: pulse
+spec:
+  project: {{ $.Values.project }}
+  sources:
+    - repoURL: {{ .repoURL }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version | quote }}
+      helm:
+        releaseName: {{ .name }}
+        valueFiles:
+          - $values/deploy/values/{{ .name }}.yaml
+        {{- with .inline }}
+        {{- $v := tpl . $ | trim }}
+        {{- if $v }}
+        valuesObject:
+          {{- $v | nindent 10 }}
+        {{- end }}
+        {{- end }}
+    - repoURL: {{ $.Values.repoURL }}
+      targetRevision: {{ $.Values.targetRevision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- with .ignoreDifferences }}
+  ignoreDifferences: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff: {duration: 30s, factor: 2, maxDuration: 5m}
+{{- end }}

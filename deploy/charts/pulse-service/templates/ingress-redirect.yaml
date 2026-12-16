@@ -1,0 +1,32 @@
+{{- /* The bare domain and www are not served: they send the visitor to the real host with a 301, decided by the load balancer, not by the app. */}}
+{{- if and (include "ps.ingress" .) .Values.ingress.redirectApex .Values.ingress.certificateArn .Values.ingress.domain }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "ps.name" . }}-redirect
+  labels: {{- include "ps.labels" . | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/group.name: {{ .Values.ingress.groupName | quote }}
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: {{ .Values.ingress.certificateArn | quote }}
+    alb.ingress.kubernetes.io/wafv2-acl-arn: {{ required "ingress.wafv2AclArn is required" .Values.ingress.wafv2AclArn | quote }}
+    alb.ingress.kubernetes.io/tags: Project=pulse
+    alb.ingress.kubernetes.io/actions.apex-redirect: '{"Type":"redirect","RedirectConfig":{"Protocol":"HTTPS","Port":"443","Host":{{ include "ps.host" . | quote }},"Path":"/","Query":"","StatusCode":"HTTP_301"}}'
+spec:
+  ingressClassName: alb
+  rules:
+    {{- range (list .Values.ingress.domain (printf "www.%s" .Values.ingress.domain)) }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: apex-redirect
+                port: {name: use-annotation}
+    {{- end }}
+{{- end }}

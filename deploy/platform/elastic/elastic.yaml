@@ -1,0 +1,46 @@
+# Single node, data on emptyDir: Elasticsearch is restored from the S3 snapshot every morning.
+# Snapshot repository credentials and the S3 repository registration are not part of this folder.
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: pulse
+  namespace: elastic-system
+spec:
+  version: 9.4.10
+  nodeSets:
+    - name: default
+      count: 1
+      config:
+        node.store.allow_mmap: false   # avoids the privileged sysctl init container
+      podTemplate:
+        spec:
+          containers:
+            - name: elasticsearch
+              env:
+                - {name: ES_JAVA_OPTS, value: "-Xms768m -Xmx768m"}
+              resources:
+                requests: {cpu: 250m, memory: 1536Mi}
+                limits: {memory: 1536Mi}
+          volumes:
+            - name: elasticsearch-data
+              emptyDir: {sizeLimit: 8Gi}
+---
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata:
+  name: pulse
+  namespace: elastic-system
+spec:
+  version: 9.4.10
+  count: 1
+  elasticsearchRef:
+    name: pulse
+  podTemplate:
+    spec:
+      containers:
+        - name: kibana
+          env:
+            - {name: NODE_OPTIONS, value: "--max-old-space-size=1024"}
+          resources:
+            requests: {cpu: 100m, memory: 1280Mi}
+            limits: {memory: 1536Mi}

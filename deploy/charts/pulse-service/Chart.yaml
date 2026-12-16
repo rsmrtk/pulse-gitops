@@ -1,0 +1,6 @@
+apiVersion: v2
+name: pulse-service
+description: Shared chart for the six Pulse services (Argo Rollout, Istio, KEDA or HPA, ingress)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,46 @@
+{{- range .Values.platform }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Values.argocdNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+  labels:
+    app.kubernetes.io/part-of: pulse
+spec:
+  project: {{ $.Values.project }}
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.targetRevision }}
+    path: deploy/platform/{{ .path }}
+    {{- if .helm }}
+    helm:
+      valuesObject:
+        cluster: {{- toYaml $.Values.cluster | nindent 10 }}
+        registry: {{ $.Values.registry | quote }}
+        karpenter: {{- toYaml $.Values.karpenter | nindent 10 }}
+        secrets: {{- toYaml $.Values.secrets | nindent 10 }}
+        cosign: {{- toYaml $.Values.cosign | nindent 10 }}
+        domain: {{ $.Values.domain | quote }}
+        certificateArn: {{ $.Values.certificateArn | quote }}
+        wafAclArn: {{ $.Values.wafAclArn | quote }}
+        adminCidrs: {{- toYaml ($.Values.adminCidrs | default list) | nindent 10 }}
+    {{- else }}
+    directory:
+      recurse: true
+    {{- end }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: {duration: 30s, factor: 2, maxDuration: 5m}
+{{- end }}

@@ -1,0 +1,24 @@
+service:
+  name: writer
+env:
+  KAFKA_BROKERS: pulse-kafka-kafka-bootstrap.kafka.svc:9092
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4318/v1/traces
+  PROMETHEUS_URL: http://kube-prometheus-stack-prometheus.observability.svc:9090
+  ELASTICSEARCH_URL: https://pulse-es-http.elastic-system.svc:9200
+  TEMPO_URL: http://tempo.observability.svc:3200
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {memory: 256Mi}
+# Consumer group lag drives the replica count; CPU stays as a second trigger.
+autoscaling:
+  type: keda
+  minReplicas: 1
+  maxReplicas: 4
+  cpuUtilization: 70
+  kedaTriggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: pulse-kafka-kafka-bootstrap.kafka.svc:9092
+        consumerGroup: pulse-writer
+        topic: pulse.metrics
+        lagThreshold: "500"

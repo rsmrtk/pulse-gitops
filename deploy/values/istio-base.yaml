@@ -1,0 +1,2 @@
+# CRDs and cluster roles only.
+defaultRevision: default

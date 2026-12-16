@@ -1,0 +1,7 @@
+# clusterName, region, vpcId and the optional IRSA annotation come from the Application (apps/values.yaml).
+replicaCount: 1
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 128Mi}
+defaultTags:
+  Project: pulse

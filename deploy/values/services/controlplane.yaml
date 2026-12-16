@@ -1,0 +1,19 @@
+service:
+  name: controlplane
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4318/v1/traces
+  PROMETHEUS_URL: http://kube-prometheus-stack-prometheus.observability.svc:9090
+  SLOENGINE_URL: http://sloengine.pulse.svc.cluster.local:8080
+  # a signed-out visitor to /console/?demo=1 is sent to the login page; the demo mode exists only in local development
+  AUTH_ALLOW_DEMO: "false"
+  # single owner, no sign in: the ALB source CIDRs (adminCidrs) decide who can reach the console
+  AUTH_OPEN: "true"
+envFrom: {database: true, admin: true, auth: true}
+publicUrls: {enabled: true}
+autoscaling: {type: hpa, minReplicas: 2, maxReplicas: 3, cpuUtilization: 70}
+# The console, the landing page and the login live on app.<domain>; the bare domain and www redirect there.
+ingress:
+  enabled: true
+  requireDomain: true
+  hostPrefix: app
+  redirectApex: true

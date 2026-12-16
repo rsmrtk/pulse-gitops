@@ -1,0 +1,11 @@
+registry: ""            # ECR registry host, the only registry pulse images may come from
+namespace: pulse
+failureAction: Enforce  # Enforce or Audit for the four admission rules
+# Istio injects these into every pod: they come from Docker Hub, not from the Pulse registry.
+allowedExtraImages:
+  - docker.io/istio/*
+cosign:
+  enabled: false      # off: the check calls the registry on every pod create and exceeds the 10 s webhook timeout; images are not signed yet
+  issuer: https://token.actions.githubusercontent.com
+  subject: ""           # regular expression for the signing workflow identity
+  failureAction: Audit  # audit first, switch to Enforce once every image is signed

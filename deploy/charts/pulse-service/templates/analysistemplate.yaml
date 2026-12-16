@@ -1,0 +1,33 @@
+{{- $name := include "ps.name" . }}
+{{- $a := .Values.canary.analysis }}
+{{- /* Istio proxy metrics, filtered to the canary pods by the pod template hash. No traffic means no errors: shortcut, a canary that gets no requests passes. */ -}}
+{{- $sel := printf `reporter="destination",destination_service_namespace=%q,destination_service_name=%q,pod=~"%s-{{args.canary-hash}}-.*"` $a.namespace $name $name }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ $name }}-canary-health
+  labels: {{- include "ps.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-ratio
+      interval: {{ $a.interval }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: result[0] <= {{ $a.maxErrorRatio }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: |
+            (sum(rate(istio_requests_total{ {{- $sel -}} ,response_code=~"5.."}[2m]))
+              / sum(rate(istio_requests_total{ {{- $sel -}} }[2m]))) or vector(0)
+    - name: p99-latency-ms
+      interval: {{ $a.interval }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: result[0] <= {{ $a.maxP99Ms }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(istio_request_duration_milliseconds_bucket{ {{- $sel -}} }[2m]))) or vector(0)

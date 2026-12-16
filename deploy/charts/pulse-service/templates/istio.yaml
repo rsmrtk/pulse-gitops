@@ -1,0 +1,62 @@
+{{- $name := include "ps.name" . }}
+{{- $fqdn := include "ps.fqdn" . }}
+{{- $i := .Values.istio }}
+{{- $gw := printf "%s-gateway" $name }}
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ $name }}
+  labels: {{- include "ps.labels" . | nindent 4 }}
+spec:
+  hosts:
+    - {{ $fqdn }}
+    {{- if include "ps.ingress" . }}
+    - {{ include "ps.edgeHost" . | quote }}
+    {{- end }}
+  gateways:
+    - mesh
+    {{- if include "ps.ingress" . }}
+    - {{ $gw }}
+    {{- end }}
+  http:
+    - name: primary
+      route:
+        - destination: {host: {{ $fqdn }}, subset: stable, port: {number: {{ .Values.port }}}}
+          weight: 100
+        - destination: {host: {{ $fqdn }}, subset: canary, port: {number: {{ .Values.port }}}}
+          weight: 0
+      timeout: {{ $i.timeout }}
+      retries: {{- toYaml $i.retries | nindent 8 }}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ $name }}
+  labels: {{- include "ps.labels" . | nindent 4 }}
+spec:
+  host: {{ $fqdn }}
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+    connectionPool: {{- toYaml $i.connectionPool | nindent 6 }}
+    outlierDetection: {{- toYaml $i.outlierDetection | nindent 6 }}
+  subsets:
+    - name: stable
+      labels: {{- include "ps.selector" . | nindent 8 }}
+    - name: canary
+      labels: {{- include "ps.selector" . | nindent 8 }}
+{{- if include "ps.ingress" . }}
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: {{ $gw }}
+  labels: {{- include "ps.labels" . | nindent 4 }}
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port: {number: 80, name: http, protocol: HTTP}
+      hosts:
+        - {{ include "ps.edgeHost" . | quote }}
+{{- end }}

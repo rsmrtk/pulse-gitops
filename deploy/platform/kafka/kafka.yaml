@@ -1,0 +1,63 @@
+# KRaft, three dual-role nodes. Data is torn down every night and the topics hold hours of data, so volumes are small gp3
+# with deleteClaim. The lifecycle teardown must delete this Kafka resource before the cluster, otherwise the EBS volumes outlive it.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: pulse-pool
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: pulse-kafka
+spec:
+  replicas: 3
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 5Gi
+        class: gp3
+        deleteClaim: true
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 1Gi}
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 512m
+  template:
+    pod:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              strimzi.io/cluster: pulse-kafka
+              strimzi.io/kind: Kafka
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: pulse-kafka
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.2.2
+    listeners:
+      # Bootstrap service pulse-kafka-kafka-bootstrap.kafka.svc:9092. Plain on purpose: only the pulse namespace may reach it (NetworkPolicy).
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      auto.create.topics.enable: false
+  entityOperator:
+    topicOperator:
+      resources:
+        requests: {cpu: 50m, memory: 192Mi}
+        limits: {memory: 256Mi}

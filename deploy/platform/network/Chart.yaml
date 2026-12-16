@@ -1,0 +1,4 @@
+apiVersion: v2
+name: pulse-network
+description: Default-deny NetworkPolicies with explicit allows for pulse, kafka and elastic-system
+version: 0.1.0

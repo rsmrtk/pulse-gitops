@@ -1,0 +1,83 @@
+fullnameOverride: kube-prometheus-stack
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeProxy: false
+# EKS hides these control plane endpoints.
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+
+prometheusOperator:
+  resources:
+    requests: {cpu: 50m, memory: 100Mi}
+    limits: {memory: 200Mi}
+
+prometheus:
+  prometheusSpec:
+    # Tenants' collectors push here: remote-write receiver on /api/v1/write.
+    enableRemoteWriteReceiver: true
+    # the writer service pushes metrics to /api/v1/otlp/v1/metrics
+    enableOTLPReceiver: true
+    # Pick up every ServiceMonitor, PodMonitor and rule, not only those labelled for this release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    # No volume: the data is rebuilt every day, short retention keeps the node disk safe.
+    retention: 12h
+    retentionSize: 3GB
+    replicas: 1
+    # The sidecar lets Prometheus scrape pods that enforce strict mTLS.
+    podMetadata:
+      labels:
+        sidecar.istio.io/inject: "true"
+    resources:
+      requests: {cpu: 200m, memory: 700Mi}
+      limits: {memory: 1200Mi}
+
+alertmanager:
+  alertmanagerSpec:
+    replicas: 1
+    resources:
+      requests: {cpu: 20m, memory: 48Mi}
+      limits: {memory: 96Mi}
+
+grafana:
+  defaultDashboardsEnabled: false   # the 25 stock dashboards are replaced by the six in observability/dashboards
+  admin:
+    existingSecret: grafana-admin   # created by External Secrets, see platform/secrets
+    userKey: admin-user
+    passwordKey: admin-password
+  resources:
+    requests: {cpu: 50m, memory: 160Mi}
+    limits: {memory: 320Mi}
+  sidecar:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 128Mi}
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL      # ConfigMaps come from deploy/platform/dashboards
+    datasources:
+      enabled: true
+  additionalDataSources:
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      url: http://tempo.observability.svc:3200
+      access: proxy
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 20m, memory: 48Mi}
+    limits: {memory: 128Mi}
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 10m, memory: 24Mi}
+    limits: {memory: 64Mi}
